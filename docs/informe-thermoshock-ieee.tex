@@ -1,0 +1,482 @@
+%=======================================================================
+% ThermoShock — Simulador distribuido de shock septico
+% Informe en formato IEEE conference
+%
+% Compilar en Overleaf con la clase IEEEtran (disponible por defecto).
+% Motor recomendado: pdfLaTeX.
+%=======================================================================
+
+\documentclass[conference]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{./}{figuras/}}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+
+\begin{document}
+
+\title{ThermoShock: simulador distribuido en tiempo real\\
+de la respuesta fisiológica al shock séptico}
+
+\author{\IEEEauthorblockN{Maximiliano Jordán Ite}
+\IEEEauthorblockA{Escuela de Ingeniería Civil Biomédica\\
+Facultad de Ingeniería, Universidad de Valparaíso\\
+Valparaíso, Chile}}
+
+\maketitle
+
+%=======================================================================
+\begin{abstract}
+Se presenta ThermoShock, un simulador computacional distribuido que
+reproduce en tiempo real la evolución de cinco variables fisiológicas
+durante un cuadro de shock séptico: temperatura corporal, presión arterial
+media, frecuencia cardíaca, frecuencia respiratoria e índice inflamatorio.
+Los modelos implementados derivan de evidencia publicada: un sistema de
+ecuaciones diferenciales ordinarias para la cinética de citocinas, y un
+modelo cosinor modulado por inflamación para la temperatura corporal. El
+sistema se reparte entre dos computadores: uno genera las señales a 20~Hz y
+las transmite por socket TCP, y el otro las recibe, las persiste en una base
+de datos y las presenta en una interfaz web que replica la disposición de un
+monitor multiparámetro clínico, desde la cual los parámetros de la
+simulación pueden modificarse en caliente mediante una API HTTP. El
+acoplamiento de todas las variables a través de un índice inflamatorio común
+permite que la trayectoria simulada sea fisiológicamente coherente en lugar
+de constituir cinco señales independientes. Se reporta además una
+verificación cuantitativa del modelo inflamatorio que identifica una
+condición de saturación en su normalización.
+\end{abstract}
+
+\begin{IEEEkeywords}
+shock séptico, simulación fisiológica, modelo cosinor, cinética de citocinas,
+sistemas distribuidos, monitor multiparámetro, Flask.
+\end{IEEEkeywords}
+
+%=======================================================================
+\section{Introducción}
+
+El entrenamiento y la validación de software de monitoreo clínico requieren
+señales fisiológicas que evolucionen de forma realista. Un paciente en shock
+séptico no constituye, evidentemente, una fuente de datos disponible para
+ese propósito, y los registros retrospectivos no permiten explorar
+escenarios alternativos ni la respuesta a intervenciones.
+
+Existe abundante evidencia clínica sobre los cambios fisiológicos asociados
+al shock séptico, así como modelos matemáticos que describen componentes
+aislados del cuadro. Sin embargo, no se dispone de herramientas educativas
+accesibles que integren ambos elementos en un sistema capaz de generar,
+transmitir y visualizar dinámicamente esas variables.
+
+ThermoShock busca cerrar esa brecha. El simulador genera las variables a
+partir de modelos publicados, de modo que la evolución temporal no es
+arbitraria: la fiebre, la caída de la presión arterial media y la
+taquicardia aparecen acopladas entre sí a través de un índice inflamatorio
+común, reproduciendo la causalidad fisiológica.
+
+%=======================================================================
+\section{Antecedentes}
+
+La selección de los trabajos de referencia buscó cubrir dos dimensiones
+complementarias: la evidencia clínica observacional, que establece qué
+variables tienen valor pronóstico y en qué umbrales, y la modelación
+cuantitativa, que aporta las formulaciones matemáticas reproducibles.
+
+\subsection{Frecuencia cardíaca y mortalidad}
+
+El trabajo de Ning \emph{et al.}~\cite{ning2024} analiza series temporales de
+frecuencia cardíaca extraídas de MIMIC-IV bajo los criterios Sepsis-3,
+modelando la relación entre la frecuencia cardíaca promedio ponderada por
+tiempo y la mortalidad a 28 días mediante splines cúbicos restringidos. El
+estudio identifica un umbral cercano a 85~lat/min, por encima del cual el
+riesgo de mortalidad aumenta de forma significativa. Este hallazgo justifica
+tratar la frecuencia cardíaca como variable dinámica dentro del simulador y
+fija el valor basal del modelo hemodinámico.
+
+\subsection{Respuesta hemodinámica al soporte vasopresor}
+
+Chen \emph{et al.}~\cite{chen2024} introducen el índice de respuesta de
+presión arterial (BPRI), definido como el cociente entre la presión arterial
+media y el puntaje vasoactivo-inotrópico. Evaluado sobre tres cohortes
+hospitalarias, el BPRI alcanzó un AUROC de 0{,}78 frente a 0{,}73 de SOFA y
+0{,}74 de APS para predecir mortalidad intrahospitalaria. El trabajo
+respalda la inclusión de la presión arterial media como indicador continuo
+de severidad y motiva el parámetro de soporte vasopresor del simulador.
+
+\subsection{Patrones de temperatura corporal}
+
+Coiffard \emph{et al.}~\cite{coiffard2023} modelan la temperatura corporal
+de pacientes con shock séptico mediante regresión sinusoidal y análisis
+cosinor, parametrizando cada serie por su mesor, amplitud y fase. El estudio
+reporta que tanto un mesor bajo como una amplitud elevada se asocian
+independientemente a mayor mortalidad, con umbrales críticos en torno a
+36{,}3~$^{\circ}$C para el mesor y 0{,}36~$^{\circ}$C para la amplitud.
+
+El aporte central de este trabajo para el simulador no es el umbral, sino la
+observación de que en sepsis no solo cambia la temperatura media: también se
+altera la estructura del ritmo circadiano. Esto exige un modelo cosinor cuyos
+parámetros varíen en el tiempo, en lugar de uno de parámetros fijos.
+
+\subsection{Modelo matemático de la respuesta inflamatoria}
+
+Relouw \emph{et al.}~\cite{relouw2024} presentan un modelo basado en
+ecuaciones diferenciales ordinarias que simula la respuesta inflamatoria
+sistémica tras la exposición a lipopolisacárido. El modelo integra la
+cinética del estímulo, la activación de macrófagos y la producción de
+citocinas proinflamatorias y antiinflamatorias, ajustado contra datos
+clínicos. Esta formulación constituye el núcleo generador del simulador:
+provee el índice inflamatorio que modula al resto de las variables.
+
+%=======================================================================
+\section{Modelos implementados}
+
+\subsection{Acoplamiento general}
+
+Las cuatro clases de modelos no operan de forma independiente. El índice
+inflamatorio $I_{\mathrm{bio}}(t)$ actúa como variable de acoplamiento:
+
+\begin{equation}
+I_{\mathrm{bio}}(t) \longrightarrow
+\begin{cases}
+T(t) & \text{(temperatura)}\\
+\mathrm{FR}(t) & \text{(ventilación)}\\
+\mathrm{PAM}(t),\ \mathrm{FC}(t) & \text{(hemodinamia)}
+\end{cases}
+\label{eq:acoplamiento}
+\end{equation}
+
+Esta estructura es la que hace que la simulación sea fisiológicamente
+coherente: un aumento de la inflamación produce simultáneamente fiebre,
+taquipnea, hipotensión y taquicardia, tal como ocurre en el cuadro real.
+
+\subsection{Modelo inflamatorio}
+
+Se implementa una versión reducida de la formulación de
+Relouw \emph{et al.}~\cite{relouw2024}, con cinco estados: carga de
+patógeno $L$, macrófagos activados $M$, y las citocinas TNF, IL-6 e IL-10.
+
+\begin{align}
+\frac{dL}{dt}    &= -k_L L + u(t) \label{eq:L}\\[2pt]
+\frac{dM}{dt}    &= k_M \frac{L}{K_L + L} - d_M M \label{eq:M}\\[2pt]
+\frac{d\,\mathrm{TNF}}{dt}  &= p_{\mathrm{TNF}} M - d_{\mathrm{TNF}}\,\mathrm{TNF} \label{eq:tnf}\\[2pt]
+\frac{d\,\mathrm{IL6}}{dt}  &= p_{\mathrm{IL6}} M - d_{\mathrm{IL6}}\,\mathrm{IL6} \label{eq:il6}\\[2pt]
+\frac{d\,\mathrm{IL10}}{dt} &= p_{\mathrm{IL10}} (\mathrm{TNF} + \mathrm{IL6}) - d_{\mathrm{IL10}}\,\mathrm{IL10} \label{eq:il10}
+\end{align}
+
+El término $u(t)$ representa un estímulo tipo bolo de endotoxina, activo
+durante los primeros 20~s de simulación. La activación de macrófagos
+emplea una saturación tipo Michaelis--Menten, que impone un límite
+fisiológico a la respuesta inmune.
+
+El índice adimensional se obtiene combinando los tres mediadores con pesos,
+donde la IL-10 interviene con signo negativo por su rol antiinflamatorio:
+
+\begin{equation}
+I_{\mathrm{raw}} = w_1 \mathrm{TNF} + w_2 \mathrm{IL6} - w_3 \mathrm{IL10}
+\label{eq:iraw}
+\end{equation}
+
+\begin{equation}
+I_{\mathrm{bio}} = \min\!\left(1,\ \max\!\left(0,\ \frac{I_{\mathrm{raw}}}{S}\right)\right)
+\label{eq:ibio}
+\end{equation}
+
+\subsection{Modelo de temperatura}
+
+Siguiendo a Coiffard \emph{et al.}~\cite{coiffard2023}, la temperatura se
+modela como un cosinor de período circadiano $P = 24$~h cuyos mesor y
+amplitud \emph{efectivos} dependen del estado inflamatorio:
+
+\begin{equation}
+T(t) = M_{\mathrm{eff}} + A_{\mathrm{eff}}
+\cos\!\left(\frac{2\pi t}{P} - \varphi\right) + \varepsilon_T
+\label{eq:temp}
+\end{equation}
+
+\begin{align}
+M_{\mathrm{eff}} &= M_0 + k_{M,T}\, I_{\mathrm{bio}} \label{eq:meff}\\
+A_{\mathrm{eff}} &= \max\!\left(0,\ A_0 + k_{A,T}\, I_{\mathrm{bio}}\right) \label{eq:aeff}
+\end{align}
+
+con $M_0 = 36{,}8~^{\circ}$C, $A_0 = 0{,}3~^{\circ}$C y
+$\varepsilon_T \sim \mathcal{N}(0, \sigma^2)$. La diferencia respecto de un
+análisis cosinor clásico es precisamente que $M_{\mathrm{eff}}$ y
+$A_{\mathrm{eff}}$ varían en el tiempo a través de $I_{\mathrm{bio}}$,
+reproduciendo la alteración del ritmo circadiano descrita en el estudio de
+referencia.
+
+\subsection{Modelo hemodinámico y ventilatorio}
+
+Las variables hemodinámicas y respiratorias se implementan como sistemas de
+primer orden que relajan hacia un objetivo dependiente de la inflamación:
+
+\begin{align}
+\mathrm{PAM}_{\mathrm{obj}} &= P_0 - k_P\, I_{\mathrm{hemo}} \label{eq:pamobj}\\
+\mathrm{FC}_{\mathrm{obj}}  &= \mathrm{FC}_0 + k_{\mathrm{FC}}\, I_{\mathrm{hemo}} \label{eq:fcobj}\\
+\mathrm{FR}_{\mathrm{obj}}  &= \mathrm{FR}_0 + k_{\mathrm{FR}}\, I_{\mathrm{bio}} \label{eq:frobj}
+\end{align}
+
+\begin{equation}
+\frac{dx}{dt} = \frac{x_{\mathrm{obj}} - x}{\tau_x} + \varepsilon_x,
+\qquad x \in \{\mathrm{PAM},\ \mathrm{FC},\ \mathrm{FR}\}
+\label{eq:relajacion}
+\end{equation}
+
+Las constantes de tiempo son $\tau_{\mathrm{PAM}} = 8$~s,
+$\tau_{\mathrm{FC}} = 6$~s y $\tau_{\mathrm{FR}} = 5$~s, de modo que la
+respuesta hemodinámica es deliberadamente más lenta que la ventilatoria. Los
+valores basales $P_0 = 80$~mmHg y $\mathrm{FC}_0 = 85$~lat/min se tomaron de
+los umbrales reportados en~\cite{ning2024}.
+
+El efecto del soporte vasopresor se introduce atenuando el índice que ve el
+bloque hemodinámico:
+
+\begin{equation}
+I_{\mathrm{hemo}} = I_{\mathrm{bio}} \left(1 - v\right),
+\qquad v \in [0, 1]
+\label{eq:vasopresor}
+\end{equation}
+
+Cabe precisar que esta formulación es una simplificación de primer orden y
+\textbf{no constituye un modelo de Windkessel}: no representa explícitamente
+la complianza arterial ni la resistencia periférica, sino la trayectoria
+agregada de las variables hacia sus objetivos. Esta elección privilegia la
+estabilidad numérica y la interpretabilidad de los parámetros ajustables por
+el usuario sobre la fidelidad mecanística.
+
+%=======================================================================
+\section{Arquitectura del sistema}
+
+El simulador se distribuye entre dos computadores conectados en red,
+denominados PC1 (generación) y PC2 (recepción y visualización).
+
+\subsection{Dos canales de comunicación}
+
+La decisión de diseño central del sistema es el empleo de dos canales
+distintos, en sentidos opuestos y con protocolos diferentes:
+
+\subsubsection{Canal de datos}
+Socket TCP en el puerto 65432, de PC1 hacia PC2. Cada muestra viaja como un
+objeto JSON delimitado por salto de línea, a 20~Hz. Un socket TCP presenta
+un sobrecosto por muestra considerablemente menor que una petición HTTP, lo
+que es relevante a esa tasa, y garantiza orden y entrega, requisito para una
+serie temporal.
+
+\subsubsection{Canal de control}
+HTTP sobre Flask, de PC2 hacia PC1. El generador consulta el endpoint
+\texttt{/get\_config} cada diez iteraciones y aplica los cambios sin
+reiniciar la simulación. La configuración es esporádica, bidireccional y
+originada por un operador humano, condiciones para las cuales HTTP resulta
+natural.
+
+\subsection{Reensamblado de mensajes}
+
+TCP constituye un flujo de bytes y no de mensajes: una llamada de recepción
+puede devolver un objeto JSON incompleto, o dos concatenados. El receptor
+acumula en un buffer y segmenta por el delimitador, procesando únicamente
+las líneas completas y conservando el remanente para la lectura siguiente.
+Omitir este tratamiento produce errores de decodificación intermitentes bajo
+carga.
+
+\subsection{Persistencia desacoplada}
+
+El hilo que atiende el socket no escribe en la base de datos. Deposita cada
+muestra en una cola y un hilo escritor dedicado la consume. La razón es que
+una escritura con confirmación en disco tarda considerablemente más que el
+período de muestreo de 50~ms; si el hilo receptor escribiera directamente,
+el buffer del socket se saturaría y se perderían muestras. La cola absorbe
+los picos de latencia del almacenamiento.
+
+\subsection{Interfaz}
+
+La interfaz web replica la disposición de un monitor multiparámetro clínico:
+fondo oscuro, trazas coloreadas y panel numérico lateral. Se organiza en dos
+vistas que se alternan, correspondientes a los dos modelos de origen, lo que
+evita presentar en un mismo panel variables provenientes de formulaciones
+distintas. Cada variable dispone de un control propio, y un panel inferior
+agrupa los parámetros globales de severidad, soporte vasopresor y velocidad
+de evolución, junto a tres escenarios predefinidos.
+
+El frontend emplea JavaScript con Plotly, consultando el endpoint
+\texttt{/get\_signal} cada 50~ms y extendiendo las trazas de forma que el
+gráfico se desplace como el de un monitor clínico.
+
+%=======================================================================
+\section{Resultados}
+
+\subsection{Operación del simulador}
+
+La Fig.~\ref{fig:relouw} muestra el sistema durante un cuadro de shock
+séptico en curso, con severidad fijada en 1{,}5 y soporte vasopresor en
+0{,}2. Las variables alcanzan PAM de 55{,}7~mmHg, frecuencia cardíaca de
+123{,}5~lat/min y frecuencia respiratoria de 27{,}7~resp/min, combinación
+compatible con el patrón de hipotensión, taquicardia y taquipnea
+característico del cuadro.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{01-interfaz-relouw-hemodinamia.png}
+\caption{Vista correspondiente al modelo hemodinámico y ventilatorio durante
+un cuadro en curso. Panel numérico lateral con los controles por variable y
+panel inferior de parámetros globales.}
+\label{fig:relouw}
+\end{figure}
+
+La Fig.~\ref{fig:coiffard} presenta la vista del modelo térmico, con el
+control de ajuste de fiebre y los parámetros globales que se transmiten
+desde PC2 hacia PC1.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{02-interfaz-coiffard-temperatura.png}
+\caption{Vista correspondiente al modelo de temperatura corporal. El
+encabezado reporta el estado de la conexión con el generador y el índice de
+tiempo de la simulación.}
+\label{fig:coiffard}
+\end{figure}
+
+\subsection{Verificación del modelo inflamatorio}
+
+Con el objetivo de verificar el comportamiento del generador, se ejecutó el
+modelo inflamatorio de forma aislada durante 300~s de tiempo simulado, con
+los parámetros nominales. La Tabla~\ref{tab:ibio} resume la evolución de los
+estados.
+
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.25}
+\caption{Evolución del modelo inflamatorio con los parámetros nominales}
+\label{tab:ibio}
+\centering
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+$t$ [s] & TNF & IL-6 & IL-10 & $I_{\mathrm{raw}}$ & $I_{\mathrm{bio}}$ \\
+\midrule
+10  & 1{,}08 & 0{,}86 & 0{,}61  & 1{,}41  & 1{,}000 \\
+30  & 5{,}28 & 4{,}53 & 8{,}43  & 3{,}85  & 1{,}000 \\
+60  & 9{,}15 & 8{,}32 & 25{,}38 & 0{,}58  & 0{,}578 \\
+90  & 9{,}96 & 9{,}29 & 35{,}11 & $-3{,}67$ & 0{,}000 \\
+180 & 4{,}44 & 4{,}33 & 23{,}14 & $-5{,}98$ & 0{,}000 \\
+300 & 0{,}36 & 0{,}36 & 2{,}60  & $-0{,}92$ & 0{,}000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El índice permanece saturado en su valor máximo durante el 12{,}3~\% del
+tiempo y anulado durante el 84{,}1~\%, de modo que solo cerca del 4~\% de la
+trayectoria se desarrolla dentro del rango útil. El cruce por cero ocurre en
+$t = 63{,}7$~s y es irreversible dentro del horizonte simulado.
+
+%=======================================================================
+\section{Discusión}
+
+\subsection{Sobre la saturación del índice inflamatorio}
+
+El comportamiento reportado en la Tabla~\ref{tab:ibio} obedece a dos causas
+independientes, ambas atribuibles a la parametrización y no a la estructura
+del modelo.
+
+La saturación superior proviene de la constante de normalización $S = 1$ en
+la ec.~(\ref{eq:ibio}). Los estados de citocinas alcanzan magnitudes del
+orden de 10 para TNF e IL-6 y de 36 para IL-10, de modo que el cociente
+$I_{\mathrm{raw}}/S$ excede ampliamente la unidad y el recorte superior
+domina la primera fase de la trayectoria.
+
+El colapso inferior proviene del peso $w_3 = 0{,}6$ asignado a la IL-10.
+Esta citocina presenta la constante de decaimiento más lenta de las tres, por
+lo que se acumula hasta que su contribución negativa supera de forma
+permanente a los términos proinflamatorios.
+
+La consecuencia funcional es que, transcurrido el primer minuto de
+simulación, el índice deja de modular al resto de las variables y la
+trayectoria observada en la Fig.~\ref{fig:relouw} queda determinada
+principalmente por los ajustes manuales del operador antes que por el modelo
+inflamatorio. Una recalibración de $S$ y $w_3$ contra los valores del
+trabajo original~\cite{relouw2024} constituye el trabajo correctivo
+prioritario.
+
+\subsection{Limitaciones}
+
+\begin{itemize}
+\item El servidor acepta una única conexión de cliente y no implementa
+reconexión automática.
+\item El estado de la simulación reside en memoria: un reinicio del servidor
+descarta la configuración ajustada.
+\item El sistema escucha en todas las interfaces sin autenticación, lo que
+resulta admisible en una red de laboratorio y no fuera de ella.
+\item Los modelos implementados son simplificaciones de las formulaciones
+originales, orientadas a reproducir la forma cualitativa de la evolución y
+no a predecir valores en un paciente concreto.
+\item \textbf{El sistema no constituye un dispositivo médico} y no puede
+emplearse con fines clínicos ni diagnósticos.
+\end{itemize}
+
+\subsection{Nota sobre el desarrollo}
+
+El desarrollo partió de código base proporcionado por el docente del curso
+para el cliente TCP, el servidor y la estructura inicial de la página web.
+El aporte propio comprende el módulo generador completo con los modelos
+fisiológicos y su acoplamiento, la integración del canal de configuración en
+el cliente, el reensamblado de mensajes y la persistencia desacoplada en el
+servidor, y la reorganización de la interfaz como monitor multiparámetro.
+
+Durante la implementación se empleó una herramienta de inteligencia
+artificial como apoyo para la organización del código y la propuesta de
+estructuras de funciones. Las decisiones de diseño, la elección de
+parámetros y la interpretación fisiológica se realizaron contrastando con
+los artículos de referencia.
+
+%=======================================================================
+\section{Conclusiones}
+
+Se implementó un simulador distribuido que reproduce en tiempo real la
+evolución de cinco variables fisiológicas durante un cuadro de shock
+séptico, integrando modelos derivados de evidencia publicada en una
+arquitectura de dos computadores con canales separados para datos y control.
+
+El acoplamiento de todas las variables a través de un índice inflamatorio
+común constituye el aporte principal del trabajo: permite que la trayectoria
+simulada preserve la causalidad fisiológica del cuadro en lugar de
+corresponder a señales independientes.
+
+La verificación cuantitativa del generador identificó una condición de
+saturación en la normalización del índice inflamatorio que limita su rango
+efectivo de operación. Documentar este resultado resulta preferible a
+presentar el simulador como plenamente validado, y define el trabajo
+correctivo inmediato: la recalibración de la constante de normalización y
+del peso de la citocina antiinflamatoria contra los valores reportados en la
+formulación original.
+
+%=======================================================================
+\begin{thebibliography}{9}
+
+\bibitem{ning2024}
+Y.-L. Ning \emph{et al.}, ``Association between heart rate and mortality in
+patients with septic shock: An analysis revealed by time series data,''
+\emph{BMC Infect. Dis.}, vol.~24, art. no.~1088, 2024,
+doi: 10.1186/s12879-024-10004-z.
+
+\bibitem{chen2024}
+Y.~Chen \emph{et al.}, ``Blood pressure response index and clinical outcomes
+in patients with septic shock: A multicenter cohort study,''
+\emph{eBioMedicine}, vol.~106, art. no.~105257, 2024,
+doi: 10.1016/j.ebiom.2024.105257.
+
+\bibitem{coiffard2023}
+B.~Coiffard \emph{et al.}, ``Changes in body temperature patterns are
+predictive of mortality in septic shock patients: An observational study,''
+\emph{Biology}, vol.~12, no.~5, art. no.~638, 2023,
+doi: 10.3390/biology12050638.
+
+\bibitem{relouw2024}
+F.~J.~A. Relouw \emph{et al.}, ``Mathematical model of the inflammatory
+response to acute and prolonged lipopolysaccharide exposure in humans,''
+\emph{npj Syst. Biol. Appl.}, vol.~10, no.~1, art. no.~146, 2024,
+doi: 10.1038/s41540-024-00473-y.
+
+\end{thebibliography}
+
+\end{document}

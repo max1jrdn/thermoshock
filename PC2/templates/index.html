@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>ThermoShock: Monitor multiparámetro</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #e0e3ea;
+        }
+
+        .monitor-frame {
+            width: 1000px;
+            margin: 0 auto;
+            background-color: #f7f7f7;
+            border-radius: 16px;
+            border: 4px solid #d0d0d0;
+            box-shadow: 0 0 18px rgba(0,0,0,0.35);
+            padding: 10px 12px 14px 12px;
+        }
+
+        .monitor-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
+        .monitor-brand {
+            font-weight: bold;
+            font-size: 1.1rem;
+            letter-spacing: 1px;
+        }
+
+        .monitor-screen {
+            background-color: #000;
+            border-radius: 10px;
+            padding: 8px 10px 10px 10px;
+            color: #0f0;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.85rem;
+            margin-bottom: 4px;
+        }
+
+        .status-bar span.label {
+            font-weight: bold;
+            color: #7fdfff;
+        }
+
+        .source-info {
+            font-size: 0.75rem;
+            color: #7fdfff;
+            display: block;
+            margin-top: 2px;
+        }
+
+        .model-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 6px;
+        }
+
+        .model-toggle button {
+            padding: 4px 10px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.85rem;
+            margin-right: 6px;
+        }
+
+        .model-toggle button:hover {
+            background-color: #0056b3;
+        }
+
+        .model-toggle span {
+            font-size: 0.9rem;
+            color: #7fdfff;
+        }
+
+        .modelo-grid {
+            display: grid;
+            grid-template-columns: 3fr 1.3fr;
+            grid-gap: 6px;
+            align-items: stretch;
+        }
+
+        .wave-panel {
+            border-right: 1px solid #333;
+            padding-right: 4px;
+        }
+
+        .wave-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
+        .wave-label {
+            width: 40px;
+            font-size: 0.8rem;
+            color: #ffff60;
+            font-weight: bold;
+            margin-right: 4px;
+        }
+
+        .wave-graph {
+            flex: 1;
+            height: 80px;
+        }
+
+        .numeric-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .numeric-box {
+            background-color: #001010;
+            border-radius: 6px;
+            border: 1px solid #333;
+            padding: 6px 8px;
+            color: #0f0;
+            font-size: 0.85rem;
+        }
+
+        .numeric-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+        }
+
+        .numeric-label {
+            font-weight: bold;
+            color: #ffff60;
+        }
+
+        .numeric-unit {
+            font-size: 0.7rem;
+            color: #7fdfff;
+        }
+
+        .numeric-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            margin: 2px 0;
+        }
+
+        .numeric-subtext {
+            font-size: 0.7rem;
+            color: #7fdfff;
+        }
+
+        .numeric-control {
+            margin-top: 4px;
+            font-size: 0.7rem;
+            color: #b0ffb0;
+        }
+
+        .numeric-control input[type="number"] {
+            width: 70px;
+            padding: 2px;
+            margin-left: 4px;
+            background-color: #000;
+            border: 1px solid #555;
+            color: #0f0;
+            font-size: 0.75rem;
+        }
+
+        .mini-button {
+            margin-left: 6px;
+            padding: 2px 6px;
+            font-size: 0.7rem;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+
+        .mini-button:hover {
+            background-color: #0056b3;
+        }
+
+        .monitor-footer {
+            margin-top: 10px;
+            padding: 10px 12px;
+            background-color: #e8f6ff;
+            border-radius: 10px;
+            border: 1px solid #99c8ff;
+        }
+
+        .monitor-footer h2 {
+            margin-top: 0;
+            margin-bottom: 4px;
+            font-size: 1rem;
+        }
+
+        .monitor-footer label {
+            display: block;
+            margin-top: 6px;
+            font-weight: bold;
+            font-size: 0.85rem;
+        }
+
+        .monitor-footer input[type="number"] {
+            width: 160px;
+            padding: 4px;
+            margin-top: 2px;
+        }
+
+        .monitor-footer button {
+            margin-top: 10px;
+            padding: 7px 14px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .monitor-footer button:hover {
+            background-color: #0056b3;
+        }
+
+        .preset-buttons {
+            margin-top: 8px;
+        }
+
+        .preset-buttons button {
+            margin-right: 6px;
+            margin-top: 4px;
+            padding: 5px 10px;
+            font-size: 0.8rem;
+        }
+
+        .led {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-left: 5px;
+            border: 1px solid #444;
+        }
+
+        .led-green {
+            background-color: #00ff00;
+        }
+
+        .led-yellow {
+            background-color: #ffff00;
+        }
+
+        .led-red {
+            background-color: #ff5555;
+        }
+
+        #last-change {
+            margin-top: 6px;
+            font-size: 0.75rem;
+            color: #7fdfff;
+            min-height: 1em;
+        }
+    </style>
+</head>
+<body>
+    <div class="monitor-frame">
+        <div class="monitor-header">
+            <span class="monitor-brand">THERMOSHOCK</span>
+            <span style="font-size:0.8rem;color:#555;">Simulador de shock séptico (Coiffard &amp; Relouw)</span>
+        </div>
+
+        <div class="monitor-screen">
+            <div class="status-bar">
+                <div>
+                    <span class="label">Último dato:</span>
+                    <span id="last-update">Esperando datos...</span>
+                </div>
+                <div>
+                    <span class="label">Índice de tiempo:</span>
+                    <span id="time-index">0</span>
+                </div>
+                <div>
+                    <span class="label">Conexión:</span>
+                    <span id="conn-status-text">Sin datos</span>
+                    <span id="conn-led" class="led led-red"></span>
+                    <span id="source-info" class="source-info">Fuente de datos: Sin conexión con PC1</span>
+                </div>
+            </div>
+
+            <div class="model-toggle">
+                <div>
+                    <button id="btn-toggle-modelo" onclick="toggleModelo()">Cambiar método</button>
+                    <button id="btn-pause" onclick="togglePause()">Pausar</button>
+                </div>
+                <span id="label-modelo">
+                    Modelo activo: Coiffard et al. — Temperatura corporal
+                </span>
+            </div>
+
+            <!-- Vista COIFFARD -->
+            <div id="modelo-coiffard" class="modelo-grid">
+                <div class="wave-panel">
+                    <div class="wave-row">
+                        <div class="wave-label">TEMP</div>
+                        <div id="graph-T_corporal" class="wave-graph"></div>
+                    </div>
+                </div>
+
+                <div class="numeric-panel">
+                    <div class="numeric-box">
+                        <div class="numeric-header">
+                            <span class="numeric-label">TEMP</span>
+                            <span class="numeric-unit">°C</span>
+                        </div>
+                        <div id="val-T_corporal" class="numeric-value">--</div>
+                        <div class="numeric-subtext">Modelo de Coiffard et al.</div>
+                        <div class="numeric-control"
+                             title="Se suma directamente a la temperatura simulada para representar más o menos fiebre.">
+                            Ajuste de fiebre (ΔT) [−3 a +3]:
+                            <input
+                                type="number"
+                                id="cfg-offset-T"
+                                value="{{ initial_config.offset_T|default(0.0) }}"
+                                step="0.1"
+                                min="-3"
+                                max="3"
+                            >
+                            <button type="button" class="mini-button" onclick="sendConfig()">Aplicar</button>
+                            <button type="button" class="mini-button" onclick="resetParam('offset_T', 0.0, 'cfg-offset-T')">
+                                Reset
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Vista RELOUW -->
+            <div id="modelo-relouw" class="modelo-grid" style="display:none;">
+                <div class="wave-panel">
+                    <div class="wave-row">
+                        <div class="wave-label">PAM</div>
+                        <div id="graph-PAM" class="wave-graph"></div>
+                    </div>
+                    <div class="wave-row">
+                        <div class="wave-label">HR</div>
+                        <div id="graph-FC" class="wave-graph"></div>
+                    </div>
+                    <div class="wave-row">
+                        <div class="wave-label">RR</div>
+                        <div id="graph-FR" class="wave-graph"></div>
+                    </div>
+                    <div class="wave-row">
+                        <div class="wave-label">INF</div>
+                        <div id="graph-I_bio" class="wave-graph"></div>
+                    </div>
+                </div>
+
+                <div class="numeric-panel">
+                    <div class="numeric-box">
+                        <div class="numeric-header">
+                            <span class="numeric-label">PAM</span>
+                            <span class="numeric-unit">mmHg</span>
+                        </div>
+                        <div id="val-PAM" class="numeric-value">--</div>
+                        <div class="numeric-subtext">Modelo de Relouw et al.</div>
+                        <div class="numeric-control"
+                             title="Desplaza la PAM simulada como si cambiaras la meta de reanimación o el soporte vasopresor.">
+                            Ajuste PAM objetivo [−30 a +30]:
+                            <input
+                                type="number"
+                                id="cfg-offset-PAM"
+                                value="{{ initial_config.offset_PAM|default(0.0) }}"
+                                step="1"
+                                min="-30"
+                                max="30"
+                            >
+                            <button type="button" class="mini-button" onclick="sendConfig()">Aplicar</button>
+                            <button type="button" class="mini-button" onclick="resetParam('offset_PAM', 0.0, 'cfg-offset-PAM')">
+                                Reset
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="numeric-box">
+                        <div class="numeric-header">
+                            <span class="numeric-label">HR</span>
+                            <span class="numeric-unit">lat/min</span>
+                        </div>
+                        <div id="val-FC" class="numeric-value">--</div>
+                        <div class="numeric-subtext">Modelo de Relouw et al.</div>
+                        <div class="numeric-control"
+                             title="Incrementa o reduce la FC simulada como si modulases el tono simpático.">
+                            Ajuste tono simpático (HR) [−40 a +40]:
+                            <input
+                                type="number"
+                                id="cfg-offset-FC"
+                                value="{{ initial_config.offset_FC|default(0.0) }}"
+                                step="1"
+                                min="-40"
+                                max="40"
+                            >
+                            <button type="button" class="mini-button" onclick="sendConfig()">Aplicar</button>
+                            <button type="button" class="mini-button" onclick="resetParam('offset_FC', 0.0, 'cfg-offset-FC')">
+                                Reset
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="numeric-box">
+                        <div class="numeric-header">
+                            <span class="numeric-label">RR</span>
+                            <span class="numeric-unit">resp/min</span>
+                        </div>
+                        <div id="val-FR" class="numeric-value">--</div>
+                        <div class="numeric-subtext">Modelo de Relouw et al.</div>
+                        <div class="numeric-control"
+                             title="Modifica la FR simulada como si cambiaras el drive respiratorio.">
+                            Ajuste drive respiratorio (RR) [−15 a +15]:
+                            <input
+                                type="number"
+                                id="cfg-offset-FR"
+                                value="{{ initial_config.offset_FR|default(0.0) }}"
+                                step="0.5"
+                                min="-15"
+                                max="15"
+                            >
+                            <button type="button" class="mini-button" onclick="sendConfig()">Aplicar</button>
+                            <button type="button" class="mini-button" onclick="resetParam('offset_FR', 0.0, 'cfg-offset-FR')">
+                                Reset
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="numeric-box">
+                        <div class="numeric-header">
+                            <span class="numeric-label">INF</span>
+                            <span class="numeric-unit">adim.</span>
+                        </div>
+                        <div id="val-I_bio" class="numeric-value">--</div>
+                        <div class="numeric-subtext">Índice inflamatorio (Relouw et al.).</div>
+                        <div class="numeric-control"
+                             title="Escala el índice inflamatorio calculado por el modelo (0–2).">
+                            Amplificación respuesta inflamatoria [0 a 2]:
+                            <input
+                                type="number"
+                                id="cfg-factor-Ibio"
+                                value="{{ initial_config.factor_Ibio|default(1.0) }}"
+                                step="0.1"
+                                min="0"
+                                max="2"
+                            >
+                            <button type="button" class="mini-button" onclick="sendConfig()">Aplicar</button>
+                            <button type="button" class="mini-button" onclick="resetParam('factor_Ibio', 1.0, 'cfg-factor-Ibio')">
+                                Reset
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="last-change"></div>
+        </div>
+
+        <!-- Controles globales -->
+        <div class="monitor-footer">
+            <h2>Controles globales (PC2 → PC1)</h2>
+            <p style="margin-top: 0; font-size: 0.9rem;">
+                Estos parámetros se envían a PC1. PC1 responde modificando la dinámica
+                de las señales según los modelos matemáticos.
+            </p>
+
+            <label for="cfg-severidad"
+                   title="Escala global de severidad del shock que modula el impacto del índice inflamatorio.">
+                Severidad del shock séptico (0.0–2.0):
+            </label>
+            <input
+                type="number"
+                id="cfg-severidad"
+                value="{{ initial_config.severidad|default(1.0) }}"
+                min="0"
+                max="2"
+                step="0.1"
+            >
+
+            <label for="cfg-vaso"
+                   title="Aproxima el nivel de soporte vasopresor (0 = sin soporte, 1 = máximo soporte).">
+                Nivel de soporte vasopresor (0.0–1.0):
+            </label>
+            <input
+                type="number"
+                id="cfg-vaso"
+                value="{{ initial_config.soporte_vasopresor|default(0.0) }}"
+                min="0"
+                max="1"
+                step="0.1"
+            >
+
+            <label for="cfg-tiempo"
+                   title="Acelera o desacelera la dinámica temporal del cuadro (0.25–4.0).">
+                Velocidad de evolución del cuadro (0.25–4.0):
+            </label>
+            <input
+                type="number"
+                id="cfg-tiempo"
+                value="{{ initial_config.factor_tiempo|default(1.0) }}"
+                min="0.25"
+                max="4"
+                step="0.25"
+            >
+
+            <br>
+            <button onclick="sendConfig()">Aplicar cambios globales</button>
+
+            <div class="preset-buttons">
+                <span style="font-size:0.85rem;font-weight:bold;">Presets de escenario:</span><br>
+                <button type="button" onclick="applyPreset('leve')">Shock leve</button>
+                <button type="button" onclick="applyPreset('moderado')">Shock moderado</button>
+                <button type="button" onclick="applyPreset('severo')">Shock severo</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const MAX_POINTS = 300;
+        const FETCH_INTERVAL_MS = 100;
+
+        let isPaused = false;
+        let lastSuccessfulFetchTime = 0;
+        let consecutiveErrors = 0;
+        let lastChangeTimeout = null;
+
+        // Leer configuración inicial desde los inputs (evita usar Jinja dentro del script)
+        function getInitialConfigFromInputs() {
+            return {
+                severidad: parseFloat(document.getElementById('cfg-severidad').value) || 1.0,
+                soporte_vasopresor: parseFloat(document.getElementById('cfg-vaso').value) || 0.0,
+                factor_tiempo: parseFloat(document.getElementById('cfg-tiempo').value) || 1.0,
+
+                offset_T: parseFloat(document.getElementById('cfg-offset-T').value) || 0.0,
+                offset_PAM: parseFloat(document.getElementById('cfg-offset-PAM').value) || 0.0,
+                offset_FC: parseFloat(document.getElementById('cfg-offset-FC').value) || 0.0,
+                offset_FR: parseFloat(document.getElementById('cfg-offset-FR').value) || 0.0,
+                factor_Ibio: parseFloat(document.getElementById('cfg-factor-Ibio').value) || 1.0
+            };
+        }
+
+        // Última configuración enviada (para fallback y diffs)
+        let lastConfigSent = getInitialConfigFromInputs();
+
+        const traces = {
+            T_corporal: {
+                x: [], y: [],
+                name: 'TEMP',
+                line: { color: '#00FF00', width: 2 }
+            },
+            PAM: {
+                x: [], y: [],
+                name: 'PAM',
+                line: { color: '#FFFF00', width: 2 }
+            },
+            FC: {
+                x: [], y: [],
+                name: 'HR',
+                line: { color: '#00FFFF', width: 2 }
+            },
+            FR: {
+                x: [], y: [],
+                name: 'RR',
+                line: { color: '#00AAFF', width: 2 }
+            },
+            I_bio: {
+                x: [], y: [],
+                name: 'INF',
+                line: { color: '#FF00FF', width: 2 }
+            }
+        };
+
+        const layouts = {
+            T_corporal: {
+                margin: { t: 5, r: 5, b: 5, l: 5 },
+                paper_bgcolor: 'black',
+                plot_bgcolor: 'black',
+                xaxis: { showgrid: false, showticklabels: false, zeroline: false, showline: false },
+                yaxis: {
+                    showgrid: false,
+                    showticklabels: false,
+                    zeroline: false,
+                    showline: false,
+                    range: [35, 41],   // rango fisiológico base
+                    autorange: true    // permite que se ajuste si te sales del rango
+                }
+            },
+            PAM: {
+                margin: { t: 5, r: 5, b: 5, l: 5 },
+                paper_bgcolor: 'black',
+                plot_bgcolor: 'black',
+                xaxis: { showgrid: false, showticklabels: false, zeroline: false, showline: false },
+                yaxis: {
+                    showgrid: false,
+                    showticklabels: false,
+                    zeroline: false,
+                    showline: false,
+                    range: [30, 140],
+                    autorange: true
+                }
+            },
+            FC: {
+                margin: { t: 5, r: 5, b: 5, l: 5 },
+                paper_bgcolor: 'black',
+                plot_bgcolor: 'black',
+                xaxis: { showgrid: false, showticklabels: false, zeroline: false, showline: false },
+                yaxis: {
+                    showgrid: false,
+                    showticklabels: false,
+                    zeroline: false,
+                    showline: false,
+                    range: [40, 180],
+                    autorange: true
+                }
+            },
+            FR: {
+                margin: { t: 5, r: 5, b: 5, l: 5 },
+                paper_bgcolor: 'black',
+                plot_bgcolor: 'black',
+                xaxis: { showgrid: false, showticklabels: false, zeroline: false, showline: false },
+                yaxis: {
+                    showgrid: false,
+                    showticklabels: false,
+                    zeroline: false,
+                    showline: false,
+                    range: [8, 45],
+                    autorange: true
+                }
+            },
+            I_bio: {
+                margin: { t: 5, r: 5, b: 5, l: 5 },
+                paper_bgcolor: 'black',
+                plot_bgcolor: 'black',
+                xaxis: { showgrid: false, showticklabels: false, zeroline: false, showline: false },
+                yaxis: {
+                    showgrid: false,
+                    showticklabels: false,
+                    zeroline: false,
+                    showline: false,
+                    range: [0, 1],
+                    autorange: true
+                }
+            }
+        };
+
+        Plotly.newPlot('graph-T_corporal', [traces.T_corporal], layouts.T_corporal);
+        Plotly.newPlot('graph-PAM', [traces.PAM], layouts.PAM);
+        Plotly.newPlot('graph-FC', [traces.FC], layouts.FC);
+        Plotly.newPlot('graph-FR', [traces.FR], layouts.FR);
+        Plotly.newPlot('graph-I_bio', [traces.I_bio], layouts.I_bio);
+
+        function updateGraph(signalKey, graphId, t, value) {
+            const trace = traces[signalKey];
+            const newX = t;
+            const newY = parseFloat(value);
+
+            Plotly.extendTraces(graphId, {
+                x: [[newX]],
+                y: [[newY]]
+            }, [0], MAX_POINTS);
+
+            trace.x.push(newX);
+            trace.y.push(newY);
+
+            if (trace.x.length > MAX_POINTS) {
+                trace.x.shift();
+                trace.y.shift();
+                Plotly.relayout(graphId, {
+                    'xaxis.range': [trace.x[0], trace.x[trace.x.length - 1]]
+                });
+            }
+        }
+
+        function updateAlarms(T_corporal, PAM, FC, FR, I_bio) {
+            const elT = document.getElementById('val-T_corporal');
+            const elP = document.getElementById('val-PAM');
+            const elF = document.getElementById('val-FC');
+            const elR = document.getElementById('val-FR');
+            const elI = document.getElementById('val-I_bio');
+
+            if (elT) {
+                let colorT = '#0f0';
+                if (T_corporal < 36.0) colorT = '#00ffff';
+                else if (T_corporal > 38.5 && T_corporal <= 39.5) colorT = '#ffff00';
+                else if (T_corporal > 39.5) colorT = '#ff5555';
+                elT.style.color = colorT;
+            }
+
+            if (elP) {
+                let colorP = '#0f0';
+                if (PAM < 65) colorP = '#ff5555';
+                else if (PAM < 75) colorP = '#ffff00';
+                elP.style.color = colorP;
+            }
+
+            if (elF) {
+                let colorF = '#0f0';
+                if (FC < 50) colorF = '#00ffff';
+                else if (FC > 100 && FC <= 130) colorF = '#ffff00';
+                else if (FC > 130) colorF = '#ff5555';
+                elF.style.color = colorF;
+            }
+
+            if (elR) {
+                let colorR = '#0f0';
+                if (FR < 10) colorR = '#00ffff';
+                else if (FR > 24 && FR <= 35) colorR = '#ffff00';
+                else if (FR > 35) colorR = '#ff5555';
+                elR.style.color = colorR;
+            }
+
+            if (elI) {
+                let colorI = '#0f0';
+                if (I_bio > 0.3 && I_bio <= 0.7) colorI = '#ffff00';
+                else if (I_bio > 0.7) colorI = '#ff5555';
+                elI.style.color = colorI;
+            }
+        }
+
+        function setLastChangeMessage(msg) {
+            const el = document.getElementById('last-change');
+            if (!el) return;
+            const now = new Date().toLocaleTimeString();
+            el.textContent = `[${now}] ${msg}`;
+            if (lastChangeTimeout) clearTimeout(lastChangeTimeout);
+            lastChangeTimeout = setTimeout(() => {
+                el.textContent = '';
+            }, 8000);
+        }
+
+        function setConnectionLed(color, statusText, sourceText) {
+            const led = document.getElementById('conn-led');
+            const txt = document.getElementById('conn-status-text');
+            const src = document.getElementById('source-info');
+            if (!led || !txt || !src) return;
+
+            led.className = 'led led-' + color;
+            txt.textContent = statusText;
+            src.textContent = 'Fuente de datos: ' + sourceText;
+        }
+
+        function updateConnectionStatus() {
+            if (isPaused) {
+                setConnectionLed('yellow',
+                    'Pausado por usuario',
+                    'Cliente ThermoShock (PC1) — simulación en pausa'
+                );
+                return;
+            }
+
+            if (lastSuccessfulFetchTime === 0 || consecutiveErrors > 5) {
+                setConnectionLed(
+                    'red',
+                    'Sin datos de PC1 (revisar conexión)',
+                    'Sin conexión con PC1'
+                );
+                return;
+            }
+
+            const now = Date.now();
+            const delta = now - lastSuccessfulFetchTime;
+
+            if (delta > 5000) {
+                setConnectionLed(
+                    'red',
+                    'Sin datos de PC1 (revisar conexión)',
+                    'Sin conexión con PC1'
+                );
+            } else if (delta > 2000) {
+                setConnectionLed(
+                    'yellow',
+                    'Sin datos recientes',
+                    'Cliente ThermoShock (PC1) — sin datos recientes'
+                );
+            } else {
+                setConnectionLed(
+                    'green',
+                    'PC1 conectado — recibiendo datos',
+                    'Cliente ThermoShock (PC1)'
+                );
+            }
+        }
+
+        function fetchDataAndUpdateGraphs() {
+            if (isPaused) {
+                updateConnectionStatus();
+                return;
+            }
+
+            fetch('/get_signal')
+                .then(response => {
+                    if (!response.ok) throw new Error('Network response was not ok');
+                    return response.json();
+                })
+                .then(data => {
+                    const t = data.time_index;
+
+                    document.getElementById('last-update').textContent = data.current_time_str;
+                    document.getElementById('time-index').textContent = t;
+
+                    const T_corporal = data.T_corporal;
+                    const PAM = data.PAM;
+                    const FC = data.FC;
+                    const FR = data.FR;
+                    const I_bio = data.indice_inflamatorio;
+
+                    document.getElementById('val-T_corporal').textContent = T_corporal.toFixed(2);
+                    document.getElementById('val-PAM').textContent = PAM.toFixed(1);
+                    document.getElementById('val-FC').textContent = FC.toFixed(1);
+                    document.getElementById('val-FR').textContent = FR.toFixed(1);
+                    document.getElementById('val-I_bio').textContent = I_bio.toFixed(3);
+
+                    updateGraph('T_corporal', 'graph-T_corporal', t, T_corporal);
+                    updateGraph('PAM', 'graph-PAM', t, PAM);
+                    updateGraph('FC', 'graph-FC', t, FC);
+                    updateGraph('FR', 'graph-FR', t, FR);
+                    updateGraph('I_bio', 'graph-I_bio', t, I_bio);
+
+                    updateAlarms(T_corporal, PAM, FC, FR, I_bio);
+
+                    lastSuccessfulFetchTime = Date.now();
+                    consecutiveErrors = 0;
+                    updateConnectionStatus();
+                })
+                .catch(error => {
+                    console.error('Error al obtener datos:', error);
+                    consecutiveErrors++;
+                    updateConnectionStatus();
+                });
+        }
+
+        setInterval(fetchDataAndUpdateGraphs, FETCH_INTERVAL_MS);
+        updateConnectionStatus();
+
+        function readNumber(id, key, min, max) {
+            const input = document.getElementById(id);
+            let raw = parseFloat(input.value);
+            let val;
+
+            if (isNaN(raw)) {
+                val = lastConfigSent[key];
+            } else {
+                val = raw;
+            }
+
+            if (min !== null && val < min) val = min;
+            if (max !== null && val > max) val = max;
+
+            input.value = val.toString();
+            return val;
+        }
+
+        function sendConfig() {
+            const oldConfig = Object.assign({}, lastConfigSent);
+
+            const severidad = readNumber('cfg-severidad', 'severidad', 0.0, 2.0);
+            const soporte_vasopresor = readNumber('cfg-vaso', 'soporte_vasopresor', 0.0, 1.0);
+            const factor_tiempo = readNumber('cfg-tiempo', 'factor_tiempo', 0.25, 4.0);
+
+            const offset_T = readNumber('cfg-offset-T', 'offset_T', -3.0, 3.0);
+            const offset_PAM = readNumber('cfg-offset-PAM', 'offset_PAM', -30.0, 30.0);
+            const offset_FC = readNumber('cfg-offset-FC', 'offset_FC', -40.0, 40.0);
+            const offset_FR = readNumber('cfg-offset-FR', 'offset_FR', -15.0, 15.0);
+            const factor_Ibio = readNumber('cfg-factor-Ibio', 'factor_Ibio', 0.0, 2.0);
+
+            const configData = {
+                severidad: severidad,
+                soporte_vasopresor: soporte_vasopresor,
+                factor_tiempo: factor_tiempo,
+                offset_T: offset_T,
+                offset_PAM: offset_PAM,
+                offset_FC: offset_FC,
+                offset_FR: offset_FR,
+                factor_Ibio: factor_Ibio
+            };
+
+            fetch('/set_config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(configData),
+            })
+            .then(response => response.json())
+            .then(data => {
+                console.log("Configuración enviada:", configData, data);
+                const diffs = [];
+                for (const key in configData) {
+                    if (configData[key] !== oldConfig[key]) {
+                        diffs.push(`${key}: ${oldConfig[key]} → ${configData[key]}`);
+                    }
+                }
+                if (diffs.length > 0) {
+                    setLastChangeMessage('Cambios aplicados: ' + diffs.join('; '));
+                } else {
+                    setLastChangeMessage('Configuración sin cambios.');
+                }
+                lastConfigSent = configData;
+            })
+            .catch(error => {
+                console.error('Error al enviar configuración:', error);
+                setLastChangeMessage('Error al enviar configuración a PC1.');
+            });
+        }
+
+        function resetParam(key, defaultValue, inputId) {
+            const input = document.getElementById(inputId);
+            input.value = defaultValue.toString();
+            lastConfigSent[key] = defaultValue;
+            sendConfig();
+        }
+
+        function applyPreset(tipo) {
+            if (tipo === 'leve') {
+                document.getElementById('cfg-severidad').value = 0.5;
+                document.getElementById('cfg-vaso').value = 0.3;
+                document.getElementById('cfg-tiempo').value = 1.0;
+                document.getElementById('cfg-offset-T').value = 0.3;
+                document.getElementById('cfg-offset-PAM').value = 0;
+                document.getElementById('cfg-offset-FC').value = 5;
+                document.getElementById('cfg-offset-FR').value = 2;
+                document.getElementById('cfg-factor-Ibio').value = 0.8;
+            } else if (tipo === 'moderado') {
+                document.getElementById('cfg-severidad').value = 1.0;
+                document.getElementById('cfg-vaso').value = 0.3;
+                document.getElementById('cfg-tiempo').value = 1.0;
+                document.getElementById('cfg-offset-T').value = 0.8;
+                document.getElementById('cfg-offset-PAM').value = -10;
+                document.getElementById('cfg-offset-FC').value = 15;
+                document.getElementById('cfg-offset-FR').value = 5;
+                document.getElementById('cfg-factor-Ibio').value = 1.2;
+            } else if (tipo === 'severo') {
+                document.getElementById('cfg-severidad').value = 1.5;
+                document.getElementById('cfg-vaso').value = 0.2;
+                document.getElementById('cfg-tiempo').value = 1.5;
+                document.getElementById('cfg-offset-T').value = 1.5;
+                document.getElementById('cfg-offset-PAM').value = -20;
+                document.getElementById('cfg-offset-FC').value = 30;
+                document.getElementById('cfg-offset-FR').value = 10;
+                document.getElementById('cfg-factor-Ibio').value = 1.6;
+            }
+            sendConfig();
+        }
+
+        let modeloActual = 'coiffard';
+
+        function toggleModelo() {
+            const divCoiffard = document.getElementById('modelo-coiffard');
+            const divRelouw = document.getElementById('modelo-relouw');
+            const label = document.getElementById('label-modelo');
+
+            if (modeloActual === 'coiffard') {
+                modeloActual = 'relouw';
+                divCoiffard.style.display = 'none';
+                divRelouw.style.display = 'grid';
+                label.textContent =
+                    'Modelo activo: Relouw et al. — Respuesta inflamatoria, hemodinamia y ventilación';
+            } else {
+                modeloActual = 'coiffard';
+                divCoiffard.style.display = 'grid';
+                divRelouw.style.display = 'none';
+                label.textContent =
+                    'Modelo activo: Coiffard et al. — Temperatura corporal';
+            }
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            const btn = document.getElementById('btn-pause');
+            btn.textContent = isPaused ? 'Reanudar' : 'Pausar';
+            updateConnectionStatus();
+        }
+    </script>
+</body>
+</html>

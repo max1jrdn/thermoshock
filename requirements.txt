@@ -1,0 +1,8 @@
+# ThermoShock — dependencias de Python
+# PC1 necesita: requests, numpy
+# PC2 necesita: flask
+# (socket, json, sqlite3, threading y queue son de la librería estándar)
+
+Flask==3.0.3
+requests==2.32.3
+numpy==1.26.4

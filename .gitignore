@@ -1,0 +1,14 @@
+# Base de datos generada en tiempo de ejecución
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+env/
+venv/
+.venv/
+
+# macOS
+.DS_Store
